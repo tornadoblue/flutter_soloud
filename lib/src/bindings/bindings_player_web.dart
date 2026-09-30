@@ -663,11 +663,13 @@ class FlutterSoLoudWeb extends FlutterSoLoud {
 
   @override
   SoundHandle createVoiceGroup() {
-    /// The group handle returned has the sign bit flagged. Since on the web
-    /// the int is a signed 32 bit, a negative number will be returned.
-    /// Fixing by ORing the result.
-    final ret = wasmCreateVoiceGroup() | 0xfffff000;
-    return SoundHandle(ret > 0 ? ret : -1);
+    /// The group handle returned has the sign bit flagged. Under dart2js the
+    /// int is a signed 32 bit; under dart2wasm it is 64 bit, so ORing with
+    /// 0xfffff000 left it negative and every call failed. Read it unsigned,
+    /// as upstream does from 4.0.0 (commit 43a6a753).
+    final raw = wasmCreateVoiceGroup().toUnsigned(32);
+    if (raw == 0) return SoundHandle(-1);
+    return SoundHandle(raw);
   }
 
   @override
