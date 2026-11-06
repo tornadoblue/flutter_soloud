@@ -15,12 +15,19 @@ void PitchShiftInstance::filter(float *aBuffer, unsigned int aSamples,
                                 unsigned int aChannels, float aSamplerate,
                                 SoLoud::time aTime) {
   updateParams(aTime);
+  if (aSamples == 0 || aChannels == 0)
+    return;
 
   // Reconfigure the stretcher if sample rate or channel count changes
   if (mChannelCount != aChannels || mSampleRate != aSamplerate) {
     mChannelCount = aChannels;
     mSampleRate = aSamplerate;
     mStretch.presetDefault(static_cast<int>(aChannels), aSamplerate);
+    mInPtrs.assign(aChannels, nullptr);
+    mOutPtrs.assign(aChannels, nullptr);
+    // One SoLoud block per channel; grown below if a caller ever hands a
+    // larger one. SAMPLE_GRANULARITY is the block every voice filter sees.
+    mOutBuffer.resize(static_cast<size_t>(aChannels) * SAMPLE_GRANULARITY);
   }
 
   // Set the pitch shift factor
@@ -29,28 +36,29 @@ void PitchShiftInstance::filter(float *aBuffer, unsigned int aSamples,
   const float dryRatio = 1.0f - mParam[PitchShift::WET];
   const float wetRatio = mParam[PitchShift::WET];
 
-  // SignalSmith expects channel-separated buffers (float**)
-  // SoLoud provides data where each channel's samples are contiguous.
-  // I'd prefer using this way instead of using per channel stretcher
-  // with SoLoud::FilterInstance::filterChannels because SignalSmith
-  // is optimized for multichannels.
-  std::vector<float *> inputChannels(aChannels);
-  std::vector<float *> outputChannels(aChannels);
-  std::vector<float> outputBuffer(aSamples * aChannels);
+  // Grow-only: a no-op in steady state.
+  const size_t needed = static_cast<size_t>(aSamples) * aChannels;
+  if (mOutBuffer.size() < needed)
+    mOutBuffer.resize(needed);
 
+  // SignalSmith expects channel-separated buffers (float**). SoLoud hands the
+  // channels planar with a stride of aBufferSize (not aSamples: they differ in
+  // a global filter's last partial block). One stretcher for all channels
+  // keeps the stereo image, which a per-channel filterChannels() would not.
   for (unsigned int ch = 0; ch < aChannels; ch++) {
-    inputChannels[ch] = aBuffer + ch * aSamples;
-    outputChannels[ch] = outputBuffer.data() + ch * aSamples;
+    mInPtrs[ch] = aBuffer + static_cast<size_t>(ch) * aBufferSize;
+    mOutPtrs[ch] = mOutBuffer.data() + static_cast<size_t>(ch) * aSamples;
   }
 
   // Process all channels together
-  mStretch.process(inputChannels.data(), static_cast<int>(aSamples),
-                   outputChannels.data(), static_cast<int>(aSamples));
+  mStretch.process(mInPtrs.data(), static_cast<int>(aSamples), mOutPtrs.data(),
+                   static_cast<int>(aSamples));
 
-  // Apply wet/dry mix and copy back to buffer
+  // Apply wet/dry mix and copy back to buffer. (wet < 1 blends an UN-DELAYED
+  // dry with the delayed wet, a comb filter: only wet == 1 is meaningful.)
   for (unsigned int ch = 0; ch < aChannels; ch++) {
-    float *channelIn = aBuffer + ch * aSamples;
-    float *channelOut = outputChannels[ch];
+    float *channelIn = mInPtrs[ch];
+    float *channelOut = mOutPtrs[ch];
 
     if (wetRatio < 1.0f) {
       for (unsigned int j = 0; j < aSamples; j++) {

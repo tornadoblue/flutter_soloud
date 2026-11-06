@@ -15,6 +15,13 @@ class PitchShiftInstance : public SoLoud::FilterInstance {
   unsigned int mChannelCount = 0;
   float mSampleRate = 0;
 
+  // Scratch for filter(): sized when the stretcher is configured and only ever
+  // GROWN, so the audio thread allocates nothing in steady state (the
+  // upstream filter built three std::vectors per 512-sample block).
+  std::vector<float *> mInPtrs;
+  std::vector<float *> mOutPtrs;
+  std::vector<float> mOutBuffer;
+
 public:
   virtual void filter(float *aBuffer, unsigned int aSamples,
                       unsigned int aBufferSize, unsigned int aChannels,
