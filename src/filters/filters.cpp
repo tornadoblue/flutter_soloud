@@ -163,7 +163,18 @@ PlayerErrors Filters::addFilter(FilterType filterType) {
     newFilter = new SoLoud::FreeverbFilter();
     break;
   case PitchShiftFilter:
-    newFilter = new PitchShift();
+    // A bus and the global chain run at the engine's rate: tell the filter, so
+    // it configures its stretcher when the instance is CREATED (off the audio
+    // thread) and its LATENCY is readable at once. A single sound's rate moves
+    // with its speed, so that one configures on its first block.
+    if (mBusData != nullptr)
+      newFilter = new PitchShift((float)mSoloud->mSamplerate,
+                                 mBusData->bus.mChannels);
+    else if (mSound == nullptr)
+      newFilter =
+          new PitchShift((float)mSoloud->mSamplerate, mSoloud->mChannels);
+    else
+      newFilter = new PitchShift();
     break;
   case LimiterFilter:
     newFilter = new Limiter(mSoloud->mSamplerate);

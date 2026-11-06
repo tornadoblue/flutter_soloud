@@ -521,7 +521,7 @@ enum FilterType {
     FilterType.waveShaperFilter => 2,
     FilterType.robotizeFilter => 3,
     FilterType.freeverbFilter => 5,
-    FilterType.pitchShiftFilter => 3,
+    FilterType.pitchShiftFilter => 4,
     FilterType.limiterFilter => 6,
     FilterType.compressorFilter => 7,
     FilterType.parametricEq => 67,

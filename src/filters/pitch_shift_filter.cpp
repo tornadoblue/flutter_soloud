@@ -5,9 +5,30 @@
 
 PitchShiftInstance::PitchShiftInstance(PitchShift *aParent) {
   mParent = aParent;
-  initParams(3);
+  initParams(4);
+  mParam[PitchShift::WET] = aParent->mWet;
   mParam[PitchShift::SHIFT] = aParent->mShift;
   mParam[PitchShift::SEMITONES] = aParent->mSemitones;
+  mParam[PitchShift::LATENCY] = 0.0f;
+  // Configure NOW when the creator told us the format: the first audio block
+  // then finds a ready stretcher, and the latency is readable at once.
+  if (aParent->mHintSamplerate > 0 && aParent->mHintChannels > 0) {
+    configure(aParent->mHintChannels, aParent->mHintSamplerate);
+  }
+}
+
+void PitchShiftInstance::configure(unsigned int aChannels, float aSamplerate) {
+  mChannelCount = aChannels;
+  mSampleRate = aSamplerate;
+  mStretch.presetDefault(static_cast<int>(aChannels), aSamplerate);
+  mInPtrs.assign(aChannels, nullptr);
+  mOutPtrs.assign(aChannels, nullptr);
+  // One SoLoud block per channel; grown in filter() if a caller ever hands a
+  // larger one. SAMPLE_GRANULARITY is the block every voice filter sees.
+  mOutBuffer.resize(static_cast<size_t>(aChannels) * SAMPLE_GRANULARITY);
+  mParam[PitchShift::LATENCY] =
+      static_cast<float>(mStretch.inputLatency() + mStretch.outputLatency()) /
+      aSamplerate;
 }
 
 void PitchShiftInstance::filter(float *aBuffer, unsigned int aSamples,
@@ -18,16 +39,9 @@ void PitchShiftInstance::filter(float *aBuffer, unsigned int aSamples,
   if (aSamples == 0 || aChannels == 0)
     return;
 
-  // Reconfigure the stretcher if sample rate or channel count changes
+  // Reconfigure the stretcher if the format is not the one it was made for.
   if (mChannelCount != aChannels || mSampleRate != aSamplerate) {
-    mChannelCount = aChannels;
-    mSampleRate = aSamplerate;
-    mStretch.presetDefault(static_cast<int>(aChannels), aSamplerate);
-    mInPtrs.assign(aChannels, nullptr);
-    mOutPtrs.assign(aChannels, nullptr);
-    // One SoLoud block per channel; grown below if a caller ever hands a
-    // larger one. SAMPLE_GRANULARITY is the block every voice filter sees.
-    mOutBuffer.resize(static_cast<size_t>(aChannels) * SAMPLE_GRANULARITY);
+    configure(aChannels, aSamplerate);
   }
 
   // Set the pitch shift factor
@@ -97,6 +111,8 @@ void PitchShiftInstance::setFilterParameter(unsigned int aAttributeId,
     mParam[PitchShift::SEMITONES] = aValue;
     mParam[PitchShift::SHIFT] = pow(2., aValue / 12.);
     break;
+  case PitchShift::LATENCY:
+    return; // read-only: the stretcher's own report
   }
 
   mParamChanged |= 1 << aAttributeId;
@@ -121,11 +137,13 @@ SoLoud::result PitchShift::setParam(unsigned int aParamIndex, float aValue) {
     mSemitones = aValue;
     mShift = pow(2., mSemitones / 12.);
     break;
+  case LATENCY:
+    return SoLoud::INVALID_PARAMETER; // read-only
   }
   return SoLoud::SO_NO_ERROR;
 }
 
-int PitchShift::getParamCount() { return 3; }
+int PitchShift::getParamCount() { return 4; }
 
 const char *PitchShift::getParamName(unsigned int aParamIndex) {
   switch (aParamIndex) {
@@ -135,6 +153,8 @@ const char *PitchShift::getParamName(unsigned int aParamIndex) {
     return "Shift";
   case SEMITONES:
     return "Semitones";
+  case LATENCY:
+    return "Latency";
   }
   return "Wet";
 }
@@ -151,6 +171,8 @@ float PitchShift::getParamMax(unsigned int aParamIndex) {
     return 3.f;
   case SEMITONES:
     return 36.f;
+  case LATENCY:
+    return 1.f; // seconds
   }
   return 1;
 }
@@ -163,14 +185,18 @@ float PitchShift::getParamMin(unsigned int aParamIndex) {
     return 0.1f;
   case SEMITONES:
     return -36.f;
+  case LATENCY:
+    return 0.f;
   }
   return 1;
 }
 
-PitchShift::PitchShift() {
+PitchShift::PitchShift(float aHintSamplerate, unsigned int aHintChannels) {
   mWet = 1.0f;
   mShift = 1.0f;
   mSemitones = 0.0f;
+  mHintSamplerate = aHintSamplerate;
+  mHintChannels = aHintChannels;
 }
 
 SoLoud::FilterInstance *PitchShift::createInstance() {
