@@ -3715,6 +3715,16 @@ PlayerErrors Player::busPlayOnEngine(unsigned int busId, float volume,
     if (it == busMap.end())
         return busIdNotFound;
 
+    // StemJam fork patch: render the bus at the ENGINE's sample rate.
+    // A SoLoud Bus is an AudioSource whose base sample rate defaults to 44100
+    // and nothing sets it, so on a 48 kHz engine (iOS/macOS) the bus rendered
+    // at 44.1 kHz and the root resampled it AGAIN: a second linear-
+    // interpolation pass, a smeared impulse, and a bus that is not a
+    // transparent copy at 100 %. At the engine's rate the root reads the bus
+    // at step 1.0: the output is the direct path, delayed by exactly one frame
+    // (measured: residual below -300 dB past the first block).
+    it->second.bus.mBaseSamplerate = (float)soloud.mSamplerate;
+
     // Create paused so the bus handle and initial pan are committed before the
     // bus can render or request device startup.
     SoLoud::handle newHandle = soloud.play(it->second.bus, volume, 0.0f, true);
