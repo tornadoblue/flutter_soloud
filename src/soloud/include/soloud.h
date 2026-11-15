@@ -735,6 +735,8 @@ namespace SoLoud
 		void mixBus_internal(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize, float *aScratch, unsigned int aBus, float aSamplerate, unsigned int aChannels, unsigned int aResampler);
 		// Fill a source block while enforcing its optional loop end point.
 		unsigned int readSourceSamples_internal(AudioSourceInstance *aVoice, float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize);
+		// ###### flutter_soloud local patch (loop wrap scratch) ######
+		result seekLoopStart_internal(AudioSourceInstance *aVoice);
 		// Find a free voice, stopping the oldest if no free voice is found.
 		int findFreeVoice_internal();
 		// Converts handle to voice, if the handle is valid. Returns -1 if not.
@@ -781,6 +783,12 @@ namespace SoLoud
 		AlignedFloatBuffer mScratch;
 		// Current size of the scratch, in samples.
 		unsigned int mScratchSize;
+		// ###### flutter_soloud local patch (loop wrap scratch) ######
+		// The scratch a loop wrap's seek decodes into (mScratchSize too). A
+		// seek's generic discard writes its buffer; mScratch holds the voice
+		// block being resampled at that moment, so seeking into it overwrote
+		// the block already mixed with raw source audio at every wrap.
+		AlignedFloatBuffer mSeekScratch;
 		// Output scratch buffer, used in mix_().
 		AlignedFloatBuffer mOutputScratch;
 		// Pointers to resampler buffers, two per active voice.

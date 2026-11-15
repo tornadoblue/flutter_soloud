@@ -33,6 +33,19 @@ namespace SoLoud
 		return (uint64_t)(aRoundUp ? ceil(frame) : floor(frame));
 	}
 
+	// ###### flutter_soloud local patch (loop wrap scratch) ######
+	// Back to the loop's start: on the exact frame when one is set, and
+	// into mSeekScratch, never mScratch (it holds the block being mixed).
+	result Soloud::seekLoopStart_internal(AudioSourceInstance *aVoice)
+	{
+		if (aVoice->mLoopStartFrame >= 0 && aVoice->mBaseSamplerate > 0)
+		{
+			return aVoice->seekToFrame((unsigned long long)aVoice->mLoopStartFrame,
+				mSeekScratch.mData, mScratchSize);
+		}
+		return aVoice->seek(aVoice->mLoopPoint, mSeekScratch.mData, mScratchSize);
+	}
+
 	unsigned int Soloud::readSourceSamples_internal(AudioSourceInstance *aVoice,
 		float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize)
 	{
@@ -55,11 +68,7 @@ namespace SoLoud
 
 			if (boundedLoop && aVoice->mSourceSamplePosition >= loopEndFrame)
 			{
-				const double seekTime = (aVoice->mLoopStartFrame >= 0 && aVoice->mBaseSamplerate > 0)
-					? ((double)aVoice->mLoopStartFrame / aVoice->mBaseSamplerate)
-					: aVoice->mLoopPoint;
-				if (aVoice->seek(seekTime, mScratch.mData,
-					mScratchSize) != SO_NO_ERROR)
+				if (seekLoopStart_internal(aVoice) != SO_NO_ERROR)
 				{
 					break;
 				}
@@ -101,11 +110,7 @@ namespace SoLoud
 			if (!looping || (decoded == 0 && restartedWithoutProgress))
 				break;
 
-			const double seekTime = (aVoice->mLoopStartFrame >= 0 && aVoice->mBaseSamplerate > 0)
-				? ((double)aVoice->mLoopStartFrame / aVoice->mBaseSamplerate)
-				: aVoice->mLoopPoint;
-			if (aVoice->seek(seekTime, mScratch.mData,
-				mScratchSize) != SO_NO_ERROR)
+			if (seekLoopStart_internal(aVoice) != SO_NO_ERROR)
 			{
 				break;
 			}

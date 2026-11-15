@@ -114,6 +114,16 @@ result WavInstance::seek(double aSeconds, float *mScratch,
   return SO_NO_ERROR;
 }
 
+// ###### flutter_soloud local patch (loop wrap scratch) ######
+result WavInstance::seekToFrame(unsigned long long aFrame, float *,
+                                unsigned int) {
+  if (aFrame > mParent->mActualSampleCount)
+    aFrame = mParent->mActualSampleCount;
+  mOffset = (unsigned int)aFrame;
+  mStreamPosition = mBaseSamplerate > 0 ? (double)aFrame / mBaseSamplerate : 0.0;
+  return SO_NO_ERROR;
+}
+
 bool WavInstance::hasEnded() {
   if (!(mFlags & AudioSourceInstance::LOOPING) &&
       mOffset >= mParent->mActualSampleCount) {

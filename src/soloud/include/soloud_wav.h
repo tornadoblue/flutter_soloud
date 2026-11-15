@@ -42,6 +42,9 @@ namespace SoLoud
 		virtual unsigned int getAudio(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize);
 		virtual result rewind();
 		virtual result seek(double aSeconds, float* mScratch, unsigned int mScratchSize);
+		// ###### flutter_soloud local patch (loop wrap scratch) ######
+		// In memory: the read offset IS the frame.
+		virtual result seekToFrame(unsigned long long aFrame, float* mScratch, unsigned int mScratchSize);
 		virtual bool hasEnded();
 		// ###### flutter_soloud local patch (retroactive re-mix) ######
 		// The wav data is fully decoded in memory, so the consumption state is

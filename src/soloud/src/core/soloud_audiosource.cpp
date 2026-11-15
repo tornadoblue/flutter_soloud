@@ -188,6 +188,12 @@ namespace SoLoud
 	}
 
 
+	// ###### flutter_soloud local patch (loop wrap scratch) ######
+	result AudioSourceInstance::seekToFrame(unsigned long long aFrame, float *mScratch, unsigned int mScratchSize)
+	{
+		return seek(mBaseSamplerate > 0 ? (double)aFrame / mBaseSamplerate : 0.0, mScratch, mScratchSize);
+	}
+
 	AudioSource::AudioSource() 
 	{ 
 		int i;

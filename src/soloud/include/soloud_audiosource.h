@@ -232,6 +232,11 @@ namespace SoLoud
 		virtual bool hasEnded() = 0;
 		// Seek to certain place in the stream. Base implementation is generic "tape" seek (and slow).
 		virtual result seek(time aSeconds, float *mScratch, unsigned int mScratchSize);
+		// ###### flutter_soloud local patch (loop wrap scratch) ######
+		// Seek to an exact source frame. The base goes through seconds (as
+		// seek does); a source that can land on a frame overrides it, since
+		// frame -> seconds -> floor lands one frame early for ~8% of frames.
+		virtual result seekToFrame(unsigned long long aFrame, float *mScratch, unsigned int mScratchSize);
 		// Rewind stream. Base implementation returns NOT_IMPLEMENTED, meaning it can't rewind.
 		virtual result rewind();
 		// Get information. Returns 0 by default.
