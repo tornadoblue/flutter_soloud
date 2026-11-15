@@ -727,6 +727,11 @@ class FlutterSoLoudFfi extends FlutterSoLoud {
     calloc
       ..free(hash)
       ..free(cString);
+    // flutter_soloud local patch (out of memory refused): in memory the
+    // sound is decoded before loadMem returns and keeps no pointer to the
+    // buffer (it was never freed: a leak of the whole file per sound). A
+    // stream (LoadMode.disk) owns it and reads it as it plays.
+    if (mode == LoadMode.memory) calloc.free(bufferPtr);
     return ret;
   }
 

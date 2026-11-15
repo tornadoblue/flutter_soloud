@@ -625,6 +625,12 @@ class FlutterSoLoudWeb extends FlutterSoLoud {
     final hashPtr = wasmMalloc(4); // 4 bytes for an int32
     final bytesPtr = wasmMalloc(buffer.length);
     final pathPtr = wasmMalloc(uniqueName.length);
+    if (_anyFailed([hashPtr, bytesPtr, pathPtr])) {
+      return (
+        error: PlayerErrors.outOfMemory,
+        soundHash: const SoundHash.invalid(),
+      );
+    }
 
     /// Copy the buffer into WASM memory using the HEAPU8 view.
     final heapU8 = wasmHeapU8;
@@ -665,6 +671,12 @@ class FlutterSoLoudWeb extends FlutterSoLoud {
     final bytes1Ptr = wasmMalloc(bufferLeft.length);
     final bytes2Ptr = wasmMalloc(bufferRight.length);
     final pathPtr = wasmMalloc(uniqueName.length);
+    if (_anyFailed([hashPtr, bytes1Ptr, bytes2Ptr, pathPtr])) {
+      return (
+        error: PlayerErrors.outOfMemory,
+        soundHash: const SoundHash.invalid(),
+      );
+    }
 
     /// Copy the buffers into WASM memory using the HEAPU8 view.
     final heapU8 = wasmHeapU8;
@@ -868,6 +880,10 @@ class FlutterSoLoudWeb extends FlutterSoLoud {
 
     scheduleMicrotask(() {
       final audioChunkPtr = wasmMalloc(chunkCopy.length);
+      if (_anyFailed([audioChunkPtr])) {
+        _log.warning('addPullBufferDataStream: out of memory, chunk dropped');
+        return;
+      }
 
       final heapU8 = wasmHeapU8;
       heapU8.toDart.setAll(audioChunkPtr, chunkCopy);
@@ -937,6 +953,7 @@ class FlutterSoLoudWeb extends FlutterSoLoud {
   @override
   PlayerErrors addAudioDataStream(int hash, Uint8List audioChunk) {
     final audioChunkPtr = wasmMalloc(audioChunk.length);
+    if (_anyFailed([audioChunkPtr])) return PlayerErrors.outOfMemory;
 
     /// Copy the audio chunk into WASM memory using the HEAPU8 view.
     final heapU8 = wasmHeapU8;
@@ -2141,12 +2158,15 @@ class FlutterSoLoudWeb extends FlutterSoLoud {
     bool average = false,
   }) {
     final bufferPtr = wasmMalloc(buffer.length);
+    final samplesPtr = wasmMalloc(numSamplesNeeded * 4);
+    if (_anyFailed([bufferPtr, samplesPtr])) {
+      throw SoLoudCppException.fromPlayerError(PlayerErrors.outOfMemory);
+    }
 
     /// Copy the buffer into WASM memory using the HEAPU8 view.
     final heapU8 = wasmHeapU8;
     heapU8.toDart.setAll(bufferPtr, buffer);
 
-    final samplesPtr = wasmMalloc(numSamplesNeeded * 4);
     final error = wasmReadSamplesFromMem(
       bufferPtr,
       buffer.length,
@@ -2241,4 +2261,20 @@ class FlutterSoLoudWeb extends FlutterSoLoud {
   int busGetActiveVoiceCount(int busId) {
     return wasmBusGetActiveVoiceCount(busId);
   }
+}
+
+// ###### flutter_soloud local patch (out of memory refused) ######
+// wasm's malloc answers 0 when the heap cannot grow to fit (the build allows
+// growth, so it never aborts): every allocation a copy is written to is
+// checked first. A write through 0 corrupts the module's own memory, and the
+// page's audio dies with it; refused, what was loaded plays on.
+
+/// Frees every non-zero pointer in [ptrs]; true when one of them is 0 (an
+/// allocation failed), so the caller refuses before copying anything.
+bool _anyFailed(List<int> ptrs) {
+  if (!ptrs.contains(0)) return false;
+  for (final p in ptrs) {
+    if (p != 0) wasmFree(p);
+  }
+  return true;
 }

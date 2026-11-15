@@ -819,7 +819,12 @@ PlayerErrors Player::loadMem(
     {
         newSound.get()->sound = std::make_unique<SoLoud::Wav>();
         newSound.get()->soundType = TYPE_WAV;
-        result = static_cast<SoLoud::Wav *>(newSound.get()->sound.get())->loadMem(mem, length, true, true);
+        // flutter_soloud local patch (out of memory refused): decoded here,
+        // whole, before this returns, and the CALLER frees [mem] after (web
+        // and FFI alike). The copy this made doubled the load's peak, and
+        // natively the caller's buffer was never freed at all (a leak of the
+        // whole file per sound).
+        result = static_cast<SoLoud::Wav *>(newSound.get()->sound.get())->loadMem(mem, length, false, false);
     }
     else
     {
@@ -829,7 +834,9 @@ PlayerErrors Player::loadMem(
     }
 
     PlayerErrors loadError = fromSoLoudError(result);
-    if (result != SoLoud::SO_NO_ERROR && mem != nullptr && length > 0)
+    // Not after OUT_OF_MEMORY: the Ogg retry copies the whole buffer again.
+    if (result != SoLoud::SO_NO_ERROR && result != SoLoud::OUT_OF_MEMORY &&
+        mem != nullptr && length > 0)
     {
         std::vector<unsigned char> bytes(mem, mem + length);
         if (isOggXiphBytes(bytes))

@@ -27,6 +27,7 @@ distribution.
 
 #include <stdio.h>
 #include <string.h>
+#include <new>
 #include "soloud.h"
 #include "soloud_file.h"
 
@@ -204,7 +205,7 @@ mFileHandle(fp)
 		if (aCopy)
 		{
 			mDataOwned = true;
-			mDataPtr = new unsigned char[aDataLength];
+			mDataPtr = new (std::nothrow) unsigned char[aDataLength]; // flutter_soloud local patch (out of memory refused)
 			if (mDataPtr == NULL)
 				return OUT_OF_MEMORY;
 			memcpy((void *)mDataPtr, aData, aDataLength);

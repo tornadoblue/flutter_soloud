@@ -28,6 +28,7 @@ freely, subject to the following restrictions:
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <new>
 #if !defined(NO_XIPH_LIBS)
 #include "mb_ogg.h"
 #endif
@@ -160,7 +161,12 @@ result Wav::loadwav(MemoryFile *aReader) {
     return FILE_LOAD_FAILED;
   }
 
-  mData = new float[(unsigned int)(samples * decoder.channels)];
+  // ###### flutter_soloud local patch (out of memory refused) ######
+  mData = new (std::nothrow) float[(unsigned int)(samples * decoder.channels)];
+  if (mData == NULL) {
+    drwav_uninit(&decoder);
+    return OUT_OF_MEMORY;
+  }
   mBaseSamplerate = (float)decoder.sampleRate;
   mSampleCount = (unsigned int)samples;
   mActualSampleCount = (unsigned int)samples;
@@ -276,7 +282,12 @@ result Wav::loadmp3(MemoryFile *aReader) {
     return FILE_LOAD_FAILED;
   }
 
-  mData = new float[(unsigned int)(samples * decoder.channels)];
+  // ###### flutter_soloud local patch (out of memory refused) ######
+  mData = new (std::nothrow) float[(unsigned int)(samples * decoder.channels)];
+  if (mData == NULL) {
+    drmp3_uninit(&decoder);
+    return OUT_OF_MEMORY;
+  }
   mBaseSamplerate = (float)decoder.sampleRate;
   mSampleCount = (unsigned int)samples;
   mActualSampleCount = (unsigned int)samples;
@@ -314,7 +325,12 @@ result Wav::loadflac(MemoryFile *aReader) {
     return FILE_LOAD_FAILED;
   }
 
-  mData = new float[(unsigned int)(samples * decoder->channels)];
+  // ###### flutter_soloud local patch (out of memory refused) ######
+  mData = new (std::nothrow) float[(unsigned int)(samples * decoder->channels)];
+  if (mData == NULL) {
+    drflac_close(decoder);
+    return OUT_OF_MEMORY;
+  }
   mBaseSamplerate = (float)decoder->sampleRate;
   mSampleCount = (unsigned int)samples;
   mActualSampleCount = (unsigned int)samples;
@@ -376,7 +392,11 @@ result Wav::loadMem(const unsigned char *aMem, unsigned int aLength, bool aCopy,
   stop();
 
   MemoryFile dr;
-  dr.openMem(aMem, aLength, aCopy, aTakeOwnership);
+  // flutter_soloud local patch (out of memory refused): a copy that does
+  // not fit is refused, never read through a null pointer.
+  const result opened = dr.openMem(aMem, aLength, aCopy, aTakeOwnership);
+  if (opened != SO_NO_ERROR)
+    return opened;
   return testAndLoadFile(&dr);
 }
 
@@ -408,7 +428,10 @@ result Wav::loadRawWave8(unsigned char *aMem, unsigned int aLength,
     return INVALID_PARAMETER;
   stop();
   delete[] mData;
-  mData = new float[aLength];
+  // ###### flutter_soloud local patch (out of memory refused) ######
+  mData = new (std::nothrow) float[aLength];
+  if (mData == NULL)
+    return OUT_OF_MEMORY;
   mSampleCount = aLength / aChannels;
   mActualSampleCount = mSampleCount;
   mChannels = aChannels;
@@ -425,7 +448,10 @@ result Wav::loadRawWave16(short *aMem, unsigned int aLength, float aSamplerate,
     return INVALID_PARAMETER;
   stop();
   delete[] mData;
-  mData = new float[aLength];
+  // ###### flutter_soloud local patch (out of memory refused) ######
+  mData = new (std::nothrow) float[aLength];
+  if (mData == NULL)
+    return OUT_OF_MEMORY;
   mSampleCount = aLength / aChannels;
   mActualSampleCount = mSampleCount;
   mChannels = aChannels;
@@ -444,7 +470,10 @@ result Wav::loadRawWave(float *aMem, unsigned int aLength, float aSamplerate,
   stop();
   delete[] mData;
   if (aCopy == true || aTakeOwndership == false) {
-    mData = new float[aLength];
+    // ###### flutter_soloud local patch (out of memory refused) ######
+    mData = new (std::nothrow) float[aLength];
+    if (mData == NULL)
+      return OUT_OF_MEMORY;
     memcpy(mData, aMem, sizeof(float) * aLength);
   } else {
     mData = aMem;
