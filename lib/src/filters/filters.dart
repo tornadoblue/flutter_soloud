@@ -12,6 +12,7 @@ import 'package:flutter_soloud/src/filters/flanger_filter.dart';
 import 'package:flutter_soloud/src/filters/freeverb_filter.dart';
 import 'package:flutter_soloud/src/filters/limiter.dart';
 import 'package:flutter_soloud/src/filters/lofi_filter.dart';
+import 'package:flutter_soloud/src/filters/master_limiter.dart';
 import 'package:flutter_soloud/src/filters/parametric_eq.dart';
 import 'package:flutter_soloud/src/filters/pitchshift_filter.dart';
 import 'package:flutter_soloud/src/filters/robotize_filter.dart';
@@ -161,6 +162,11 @@ final class FiltersSingle {
   /// [here](https://github.com/alnitak/flutter_soloud/blob/main/src/filters/limiter.cpp)
   LimiterSingle get limiterFilter => LimiterSingle(soundHash, busId);
 
+  /// Bandsterr's zero-look-ahead master safety limiter for this sound or bus
+  /// (`ceiling` linear, `releaseTime` ms); see src/filters/master_limiter.h.
+  MasterLimiterSingle get masterLimiterFilter =>
+      MasterLimiterSingle(soundHash, busId);
+
   /// The `Compressor` filter for this sound.
   ///
   /// **Parameters**:
@@ -294,6 +300,10 @@ final class FiltersGlobal {
   /// This filter is not part of SoLoud C++ lib and the source code can be found
   /// [here](https://github.com/alnitak/flutter_soloud/blob/main/src/filters/limiter.cpp#L20)
   LimiterGlobal get limiterFilter => const LimiterGlobal();
+
+  /// Bandsterr's zero-look-ahead master safety limiter on the master (`ceiling`
+  /// linear, `releaseTime` ms); see src/filters/master_limiter.h.
+  MasterLimiterGlobal get masterLimiterFilter => const MasterLimiterGlobal();
 
   /// The `Compressor` filter used globally.
   ///
@@ -493,7 +503,10 @@ enum FilterType {
   compressorFilter,
 
   /// A parametric N bands equalizer filter.
-  parametricEq;
+  parametricEq,
+
+  /// Bandsterr's zero-look-ahead master safety limiter.
+  masterLimiterFilter;
 
   @override
   String toString() => switch (this) {
@@ -509,6 +522,7 @@ enum FilterType {
     FilterType.limiterFilter => 'Limiter',
     FilterType.compressorFilter => 'Compressor',
     FilterType.parametricEq => 'Parametric EQ',
+    FilterType.masterLimiterFilter => 'Master Limiter',
   };
 
   /// The number of parameters this filter owns.
@@ -525,6 +539,7 @@ enum FilterType {
     FilterType.limiterFilter => 6,
     FilterType.compressorFilter => 7,
     FilterType.parametricEq => 67,
+    FilterType.masterLimiterFilter => 2,
   };
 
   /// Activate this filter. If [soundHash] is null this filter is applied

@@ -67,6 +67,7 @@ list(APPEND PLUGIN_SOURCES
   "${SRC_DIR}/filters/filters.cpp"
   "${SRC_DIR}/filters/pitch_shift_filter.cpp"
   "${SRC_DIR}/filters/limiter.cpp"
+  "${SRC_DIR}/filters/master_limiter.cpp"
   "${SRC_DIR}/filters/compressor.cpp"
   "${SRC_DIR}/filters/parametric_eq_filter.cpp"
   "${SRC_DIR}/mixeroutput/mixer_output.cpp"

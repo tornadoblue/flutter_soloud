@@ -19,6 +19,7 @@
 #include "pitch_shift_filter.h"
 #include "compressor.h"
 #include "limiter.h"
+#include "master_limiter.h"
 #include "parametric_eq_filter.h"
 
 Filters::Filters(SoLoud::Soloud *soloud, ActiveSound *sound, BusData *busData)
@@ -105,6 +106,13 @@ std::vector<std::string> Filters::getFilterParamNames(FilterType filterType) {
       ret.push_back(f.getParamName(i));
     }
   } break;
+  case MasterLimiterFilter: {
+    MasterLimiter f;
+    int nParams = f.getParamCount();
+    for (int i = 0; i < nParams; i++) {
+      ret.push_back(f.getParamName(i));
+    }
+  } break;
   case CompressorFilter: {
     Compressor f(mSoloud->mSamplerate);
     int nParams = f.getParamCount();
@@ -178,6 +186,9 @@ PlayerErrors Filters::addFilter(FilterType filterType) {
     break;
   case LimiterFilter:
     newFilter = new Limiter(mSoloud->mSamplerate);
+    break;
+  case MasterLimiterFilter:
+    newFilter = new MasterLimiter();
     break;
   case CompressorFilter:
     newFilter = new Compressor(mSoloud->mSamplerate);

@@ -164,7 +164,8 @@ typedef enum FilterType {
   PitchShiftFilter,
   LimiterFilter,
   CompressorFilter,
-  ParametricEQFilter
+  ParametricEQFilter,
+  MasterLimiterFilter
 } FilterType_t;
 
 /// WARNING: Keep these in sync with `lib/src/enums.dart`.
