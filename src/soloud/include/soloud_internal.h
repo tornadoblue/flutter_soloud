@@ -78,6 +78,15 @@ namespace SoLoud
 	result miniaudio_init(SoLoud::Soloud* aSoloud, unsigned int aFlags = Soloud::CLIP_ROUNDOFF, unsigned int aSamplerate = 44100, unsigned int aBuffer = 2048, unsigned int aChannels = 2, void *pPlaybackInfos_id = nullptr);
 	result miniaudio_changeDevice_impl(void *pPlaybackInfos_id);
 	result miniaudio_changeLinuxBackend_impl(int aBackend);
+	// bandsterr patch 6: the device given up and the mix pulled by another
+	// engine's audio thread (Windows' exclusive mode: one stream a device).
+	// Release: the device closed, the engine and its voices untouched.
+	// Restore: the default device opened and started again. pulledMix: frames
+	// of interleaved float into aOut (zeroed first); returns the frames mixed,
+	// 0 when not pulled or the channels or rate are not the engine's.
+	result miniaudio_releaseDeviceForPull_impl();
+	result miniaudio_restoreDeviceAfterPull_impl();
+	unsigned int miniaudio_pulledMix(float *aOut, unsigned int aFrames, unsigned int aChannels, unsigned int aSamplerate);
 	// Test hook: deliver an interruption notification through the same backend
 	// callback used by the OS. Not exposed by the public Dart API.
 	void miniaudio_debugTriggerAudioInterruption(bool aBegan);

@@ -1334,6 +1334,34 @@ extern "C"
     *n_devices = numDevices;
   }
 
+#if defined(_WIN32)
+  // ---- bandsterr patch 6: the mix pulled by another engine's device -------
+  // Called natively by the Bandsterr FX plugin (found by name at run time),
+  // never from Dart. See soloud_miniaudio.cpp.
+  FFI_PLUGIN_EXPORT int bandsterrReleaseDeviceForPull()
+  {
+    std::lock_guard<std::mutex> guard(init_deinit_mutex);
+    if (player.get() == nullptr)
+      return -1;
+    return (int)SoLoud::miniaudio_releaseDeviceForPull_impl();
+  }
+
+  FFI_PLUGIN_EXPORT int bandsterrRestoreDeviceAfterPull()
+  {
+    std::lock_guard<std::mutex> guard(init_deinit_mutex);
+    if (player.get() == nullptr)
+      return -1;
+    return (int)SoLoud::miniaudio_restoreDeviceAfterPull_impl();
+  }
+
+  // The audio thread's: no lock. A teardown ends pulling and waits out a pull
+  // in flight before it destroys anything (soloud_miniaudio_deinit).
+  FFI_PLUGIN_EXPORT unsigned int bandsterrPulledMix(float *out, unsigned int frames, unsigned int channels, unsigned int sampleRate)
+  {
+    return SoLoud::miniaudio_pulledMix(out, frames, channels, sampleRate);
+  }
+#endif
+
   /// Change the playback device.
   ///
   /// [deviceID] the device ID. -1 for default OS output device.

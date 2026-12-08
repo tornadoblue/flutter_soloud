@@ -285,6 +285,23 @@ namespace SoLoud
     result soloud_miniaudio_pause(SoLoud::Soloud *aSoloud);
     result soloud_miniaudio_resume(SoLoud::Soloud *aSoloud);
     result miniaudio_ensure_thread_device_started();
+
+    // ---- bandsterr patch 6: the mix PULLED by another engine's device ------
+    // Windows' exclusive mode gives an interface to ONE stream. While another
+    // engine holds it (the Bandsterr FX engine monitoring an input), this
+    // engine gives its own device up and its mix is pulled instead, by that
+    // engine's audio thread, into the same buffer: one device, one clock.
+    // The engine, its voices and its sources are untouched either way.
+    static std::atomic<bool> gPulled{false};
+    static std::atomic<int> gPullsInFlight{0};
+
+    // No pull is running and none starts after this returns.
+    static void endPullAndWait()
+    {
+        gPulled.store(false, std::memory_order_release);
+        while (gPullsInFlight.load(std::memory_order_acquire) != 0)
+            std::this_thread::yield();
+    }
     static std::atomic<bool> gDeviceStartDeferred{false};
     static std::atomic<bool> gDeviceInitDeferred{false};
     static std::atomic<bool> gDeviceInitialized{false};
@@ -553,6 +570,9 @@ namespace SoLoud
     static void soloud_miniaudio_deinit(SoLoud::Soloud *aSoloud)
     {
         std::lock_guard<std::recursive_mutex> operationLock(gDeviceOperationMutex);
+
+        // bandsterr patch 6: no pull runs into a teardown.
+        endPullAndWait();
 
         // Clean up initialization thread if it's still running
         if (gInitThread != nullptr)
@@ -1087,6 +1107,10 @@ namespace SoLoud
             gSoloud.load(std::memory_order_acquire);
         if (currentSoloud == nullptr)
             return UNKNOWN_ERROR;
+        // bandsterr patch 6: while the mix is pulled there is no device to
+        // change; the restore opens the default one.
+        if (gPulled.load(std::memory_order_acquire))
+            return 0;
 
         // Every caller that replaces gDevice comes through here -- the public
         // changeDevice() and the stale-device rebuild inside
@@ -1179,6 +1203,72 @@ namespace SoLoud
         // coordinator decides whether active playback, an in-flight timeout,
         // or indefinite keep-alive policy requires it to be started.
         return 0;
+    }
+
+    result miniaudio_releaseDeviceForPull_impl()
+    {
+        std::lock_guard<std::recursive_mutex> operationLock(gDeviceOperationMutex);
+        SoLoud::Soloud *currentSoloud =
+            gSoloud.load(std::memory_order_acquire);
+        if (currentSoloud == nullptr)
+            return UNKNOWN_ERROR;
+        if (gPulled.load(std::memory_order_acquire))
+            return 0;
+        {
+            DeviceSessionBoundary sessionBoundary(currentSoloud);
+            if (gDeviceInitialized.load(std::memory_order_acquire))
+            {
+                if (ma_device_get_state(&gDevice) != ma_device_state_stopped)
+                    ma_device_stop(&gDevice);
+                ma_device_uninit(&gDevice);
+                gDeviceInitialized.store(false, std::memory_order_release);
+                gDeviceStopped.store(true, std::memory_order_release);
+            }
+        }
+        gPulled.store(true, std::memory_order_release);
+        return 0;
+    }
+
+    result miniaudio_restoreDeviceAfterPull_impl()
+    {
+        std::lock_guard<std::recursive_mutex> operationLock(gDeviceOperationMutex);
+        if (!gPulled.load(std::memory_order_acquire))
+            return 0;
+        endPullAndWait();
+        // The default device again, as a device change opens one (the old
+        // one is gone: its stop and uninit there find nothing to do).
+        result opened = miniaudio_changeDevice_impl(nullptr);
+        if (opened != 0)
+            return opened;
+        if (ma_device_start(&gDevice) != MA_SUCCESS)
+            return UNKNOWN_ERROR;
+        return 0;
+    }
+
+    unsigned int miniaudio_pulledMix(float *aOut, unsigned int aFrames, unsigned int aChannels, unsigned int aSamplerate)
+    {
+        if (aOut == nullptr || aChannels == 0)
+            return 0;
+        std::memset(aOut, 0, (size_t)aFrames * aChannels * sizeof(float));
+        if (!gPulled.load(std::memory_order_acquire))
+            return 0;
+        gPullsInFlight.fetch_add(1, std::memory_order_acq_rel);
+        unsigned int mixed = 0;
+        SoLoud::Soloud *soloud = gSoloud.load(std::memory_order_acquire);
+        if (gPulled.load(std::memory_order_acquire) && soloud != nullptr &&
+            soloud->mEngineReady != 0 && soloud->mChannels == aChannels &&
+            soloud->mSamplerate == aSamplerate)
+        {
+            // The device callback's own path (the render-ahead ring, the
+            // capture tap, the analyzer): it reads only these two fields.
+            static ma_device pullDevice;
+            pullDevice.pUserData = (void *)soloud;
+            pullDevice.playback.channels = aChannels;
+            soloud_miniaudio_audiomixer(&pullDevice, aOut, nullptr, aFrames);
+            mixed = aFrames;
+        }
+        gPullsInFlight.fetch_sub(1, std::memory_order_acq_rel);
+        return mixed;
     }
 
     result miniaudio_changeLinuxBackend_impl(int aBackend)
